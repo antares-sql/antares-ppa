@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antares SQL APT repository</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; line-height: 1.5; }
+    pre { background: #f2f2f2; padding: 12px; overflow-x: auto; border-radius: 6px; }
+    @media (prefers-color-scheme: dark) { body { background: #1b1b1b; color: #ddd; } pre { background: #2a2a2a; } a { color: #8ab4f8; } }
+  </style>
+</head>
+<body>
+  <h1>Antares SQL APT repository</h1>
+  <h2>Add the repository</h2>
+  <pre>curl https://antares-sql.github.io/antares-ppa/key.gpg | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/antares.gpg
+sudo curl -s --compressed -o /etc/apt/sources.list.d/antares.list https://antares-sql.github.io/antares-ppa/list_file.list</pre>
+  <h2>Install Antares</h2>
+  <pre>sudo apt update
+sudo apt install antares</pre>
+  <p><a href="https://github.com/antares-sql/antares">antares-sql/antares</a></p>
+</body>
+</html>

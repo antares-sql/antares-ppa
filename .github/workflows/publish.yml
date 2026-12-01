@@ -1,0 +1,97 @@
+name: Publish APT repository
+
+on:
+  # Sent by antares-sql/antares when a stable release is published (see extras/notify-ppa.yml)
+  repository_dispatch:
+    types: [antares-release]
+  # Manual run, optionally forcing a specific tag
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (empty = latest stable)'
+        required: false
+        default: ''
+  # Fallback: publishes only if a newer stable release exists
+  schedule:
+    - cron: '30 6 * * *'
+  push:
+    branches: [master]
+    paths:
+      - 'scripts/**'
+      - 'site/**'
+      - 'key.gpg'
+      - 'list_file.list'
+      - '.github/workflows/publish.yml'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPO: antares-sql/antares
+  KEEP_RELEASES: 1
+  SITE_URL: https://antares-sql.github.io/antares-ppa
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Check for a new release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${{ github.event_name }}" != "schedule" ]]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          latest=$(gh release list -R "$SOURCE_REPO" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName')
+          deployed=$(curl -fsSL "$SITE_URL/VERSION" || true)
+          echo "Latest: $latest - Deployed: ${deployed:-none}"
+          if [[ "$latest" == "$deployed" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != 'true'
+
+      - name: Install tools
+        if: steps.check.outputs.skip != 'true'
+        run: sudo apt-get update && sudo apt-get install -y dpkg-dev apt-utils
+
+      - name: Build repository
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.event.client_payload.tag }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: bash scripts/build-repo.sh _site
+
+      - uses: actions/configure-pages@v5
+        if: steps.check.outputs.skip != 'true'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.skip != 'true'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
